@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日常固定花費｜預算平均紀錄</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#ffc966',
+                        secondary: '#ff9eb1',
+                        warm1: '#fff5e6',
+                        warm2: '#ffe8ee',
+                        darkWarm: '#b86b7e'
+                    },
+                    fontFamily: {
+                        sans: ['SF Pro Text', 'PingFang TC', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        *{
+            margin:0;
+            padding:0;
+            box-sizing:border-box;
+        }
+        body{
+            background: linear-gradient(135deg, #fff5e6 0%, #ffe8ee 100%);
+            min-height:100vh;
+        }
+        .glass{
+            background: rgba(255,255,255,0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+        input,select{
+            border-radius:14px;
+            border:1px solid #ffd6dc;
+            padding:12px 16px;
+            background:rgba(255,255,255,0.85);
+        }
+        button{
+            border-radius:14px;
+            transition: all 0.25s ease;
+        }
+        .btn-main{
+            background: linear-gradient(90deg,#ffc966,#ffbb88);
+            color:#5c3c20;
+            font-weight:600;
+        }
+        .btn-main:hover{opacity:0.92; transform: translateY(-2px);}
+        .btn-del{
+            background:#ff9eb133;
+            color:#b86b7e;
+        }
+        .card{
+            border-radius:20px;
+            box-shadow: 0 8px 24px #ffc96626;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+    <div class="max-w-xl mx-auto">
+        <!-- 標題 -->
+        <div class="text-center mb-6">
+            <h1 class="text-[22px] font-bold text-darkWarm">日常固定花費紀錄</h1>
+            <p class="text-sm text-gray-500 mt-1">分類平均｜預算掌控｜粉黃溫柔色系</p>
+        </div>
+
+        <!-- 新增花費卡片 -->
+        <div class="glass card p-5 mb-6">
+            <h2 class="text-[16px] font-semibold text-darkWarm mb-4"><i class="fa fa-plus-circle mr-2"></i>新增花費</h2>
+            <div class="grid gap-3">
+                <input type="date" id="costDate">
+                <select id="costType">
+                    <option value="外食">上班日外食</option>
+                    <option value="保健食品">保健食品（含男友）</option>
+                    <option value="保養品">保養品</option>
+                    <option value="化妝品">化妝品</option>
+                    <option value="民生雜支">日常民生雜支</option>
+                    <option value="醫療健康">自費醫療健康</option>
+                    <option value="個人休閒">個人單人休閒</option>
+                </select>
+                <input type="number" id="costMoney" placeholder="輸入金額 TWD" min="0">
+                <input type="text" id="costNote" placeholder="簡單備註（選填）">
+                <button onclick="addCost()" class="btn-main py-3 mt-2">新增紀錄</button>
+            </div>
+        </div>
+
+        <!-- 統計區 -->
+        <div class="glass card p-5 mb-6">
+            <h2 class="text-[16px] font-semibold text-darkWarm mb-3"><i class="fa fa-bar-chart mr-2"></i>分類平均預算</h2>
+            <div id="statBox" class="text-sm space-y-2"></div>
+            <canvas id="costChart" class="mt-4"></canvas>
+        </div>
+
+        <!-- 全部紀錄 -->
+        <div class="glass card p-5">
+            <h2 class="text-[16px] font-semibold text-darkWarm mb-3"><i class="fa fa-list-alt mr-2"></i>消費紀錄</h2>
+            <div id="listBox" class="space-y-3 max-h-80 overflow-auto"></div>
+        </div>
+    </div>
+
+    <script>
+        // 分類清單
+        const typeList = ["外食","保健食品","保養品","化妝品","民生雜支","醫療健康","個人休閒"];
+        let costData = JSON.parse(localStorage.getItem("costData")) || [];
+
+        // 初始化日期為今日
+        document.getElementById("costDate").valueAsDate = new Date();
+
+        // 載入畫面
+        window.onload = function(){
+            renderList();
+            calcStat();
+            initChart();
+        }
+
+        // 新增花費
+        function addCost(){
+            let date = document.getElementById("costDate").value;
+            let type = document.getElementById("costType").value;
+            let money = Number(document.getElementById("costMoney").value);
+            let note = document.getElementById("costNote").value.trim();
+
+            if(!date || !money || money <= 0){
+                alert("請填寫完整日期與正確金額");
+                return;
+            }
+
+            costData.unshift({date,type,money,note});
+            saveData();
+            renderList();
+            calcStat();
+            updateChart();
+
+            // 清空輸入
+            document.getElementById("costMoney").value = "";
+            document.getElementById("costNote").value = "";
+        }
+
+        // 儲存本機
+        function saveData(){
+            localStorage.setItem("costData",JSON.stringify(costData));
+        }
+
+        // 渲染列表
+        function renderList(){
+            let html = "";
+            if(costData.length === 0){
+                html = '<div class="text-gray-400 text-center py-4">尚無消費紀錄</div>';
+            }
+            costData.forEach((item,idx)=>{
+                html += `
+                <div class="flex justify-between items-center border-b border-pink-100 pb-2">
+                    <div>
+                        <div class="text-sm font-medium text-darkWarm">${item.type}</div>
+                        <div class="text-xs text-gray-400">${item.date} ${item.note||""}</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-semibold text-secondary">$${item.money}</span>
+                        <button onclick="delCost(${idx})" class="btn-del px-2 py-1 text-xs">刪除</button>
+                    </div>
+                </div>
+                `;
+            })
+            document.getElementById("listBox").innerHTML = html;
+        }
+
+        // 刪除
+        function delCost(idx){
+            if(confirm("確定刪除此筆紀錄？")){
+                costData.splice(idx,1);
+                saveData();
+                renderList();
+                calcStat();
+                updateChart();
+            }
+        }
+
+        // 計算分類總額 & 平均
+        function calcStat(){
+            let totalAll = 0;
+            let group = {};
+            typeList.forEach(t=>group[t]=0);
+
+            costData.forEach(item=>{
+                group[item.type] += item.money;
+                totalAll += item.money;
+            })
+
+            let dayCount = [...new Set(costData.map(d=>d.date))].length;
+            let avgDay = dayCount > 0 ? (totalAll / dayCount).toFixed(2) : 0;
+
+            let statHtml = `<div class="font-medium">總花費：<span class="text-secondary">$${totalAll}</span></div>`;
+            statHtml += `<div>紀錄天數：${dayCount} 天｜日均花費：$${avgDay}</div>`;
+            statHtml += `<hr class="my-2 border-pink-100">`;
+
+            for(let key in group){
+                let avg = dayCount>0 ? (group[key]/dayCount*30).toFixed(0) : 0;
+                statHtml += `
+                <div class="flex justify-between">
+                    <span>${key}</span>
+                    <span>本月平均預算：$${avg}</span>
+                </div>
+                `;
+            }
+            document.getElementById("statBox").innerHTML = statHtml;
+        }
+
+        // 圓餅圖
+        let costChart;
+        function initChart(){
+            const ctx = document.getElementById("costChart").getContext("2d");
+            costChart = new Chart(ctx,{
+                type:"doughnut",
+                data:{
+                    labels:typeList,
+                    datasets:[{
+                        data:typeList.map(t=>0),
+                        backgroundColor:[
+                            "#ffc966","ffb899","#ff9eb1",
+                            "#f8a8b9","#ffe088","#ffd2b3","#ffb3c6"
+                        ]
+                    }]
+                },
+                options:{
+                    responsive:true,
+                    plugins:{legend:{position:"bottom",labels:{fontSize:11}}}
+                }
+            })
+        }
+        function updateChart(){
+            let group = {};
+            typeList.forEach(t=>group[t]=0);
+            costData.forEach(item=>group[item.type] += item.money);
+            costChart.data.datasets[0].data = typeList.map(t=>group[t]);
+            costChart.update();
+        }
+    </script>
+</body>
+</html>
